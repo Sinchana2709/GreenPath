@@ -155,7 +155,13 @@ const Achievements: React.FC = () => {
           console.warn('Failed to load from localStorage:', localError);
         }
 
-        if (user && userJourneys.length > 0) {
+        let currentUser: LeaderboardUser | null = null;
+        if (
+          user &&
+          userJourneys.length > 0 &&
+          (user.id || user.username) &&
+          user.username
+        ) {
           const totalCo2 = userJourneys.reduce((sum, j) => sum + (j.co2SavedKg || 0), 0);
           const totalDistance = userJourneys.reduce((sum, j) => sum + (j.metrics?.distanceKm || j.distanceKm || 0), 0);
           const points = awardPointsForDistance(totalDistance);
@@ -165,7 +171,7 @@ const Achievements: React.FC = () => {
             transit: userJourneys.filter(j => (j.mode || '').toLowerCase().includes('transit')).length,
             driving: userJourneys.filter(j => (j.mode || '').toLowerCase().includes('driving')).length
           };
-          setCurrentUserStats({
+          currentUser = {
             id: user.id || user.username,
             username: user.username,
             fullName: user.fullName,
@@ -176,13 +182,41 @@ const Achievements: React.FC = () => {
             totalDistance,
             rank: 0,
             journeySummary
-          });
+          };
         }
 
-        setLeaderboard(getSampleLeaderboard());
+        // Insert current user into leaderboard only if valid, deduplicate by id/username
+        let leaderboardData = getSampleLeaderboard();
+        if (currentUser && currentUser.id && currentUser.username) {
+          leaderboardData = leaderboardData.filter(
+            u => u.id !== currentUser.id && u.username !== currentUser.username
+          );
+          leaderboardData.push(currentUser);
+        }
+        // Remove any accidental duplicates by id or username
+        const seen = new Set();
+        leaderboardData = leaderboardData.filter(u => {
+          const key = u.id + '|' + u.username;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        leaderboardData.sort((a, b) => b.points - a.points);
+        leaderboardData = leaderboardData.map((u, idx) => ({ ...u, rank: idx + 1 }));
+
+        setLeaderboard(leaderboardData);
+        if (currentUser && currentUser.id && currentUser.username) {
+          const updatedUser = leaderboardData.find(
+            u => u.id === currentUser!.id || u.username === currentUser!.username
+          ) || null;
+          setCurrentUserStats(updatedUser);
+        } else {
+          setCurrentUserStats(null);
+        }
       } catch (error) {
         console.error('Failed to load user data:', error);
         setLeaderboard(getSampleLeaderboard());
+        setCurrentUserStats(null);
       } finally {
         setLoading(false);
       }
@@ -245,14 +279,14 @@ const Achievements: React.FC = () => {
         </div>
 
         {/* Current User Stats */}
-        {currentUserStats && (
+        {currentUserStats ? (
           <div className="bg-white rounded-2xl shadow-xl p-6 mb-8 border-2 border-green-200">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-2xl font-bold text-gray-900">Your Performance</h2>
               <div className="flex items-center space-x-2">
                 <span className="text-sm text-gray-500">Rank</span>
                 <span className="text-2xl font-bold text-green-600">
-                  {leaderboard.findIndex(u => u.points < currentUserStats.points) + 1 || leaderboard.length + 1}
+                  {currentUserStats.rank}
                 </span>
               </div>
             </div>
@@ -284,6 +318,11 @@ const Achievements: React.FC = () => {
                 </div>
               </div>
             </div>
+          </div>
+        ) : (
+          <div className="bg-white rounded-2xl shadow-xl p-6 mb-8 border-2 border-green-200 text-center">
+            <h2 className="text-2xl font-bold text-gray-900 mb-2">Your Performance</h2>
+            <p className="text-gray-500">Log in and complete journeys to see your stats here!</p>
           </div>
         )}
 

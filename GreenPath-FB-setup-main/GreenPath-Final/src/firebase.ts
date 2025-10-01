@@ -14,7 +14,10 @@ const firebaseConfig = {
   measurementId: 'G-JPY9354HKP',
 };
 
+
 let cachedApp: FirebaseApp | null = null;
+let cachedMockAuth: Auth | null = null;
+let cachedMockDb: Firestore | null = null;
 let hasWarnedMissingApiKey = false;
 
 export function getFirebaseApp(): FirebaseApp {
@@ -40,16 +43,28 @@ export function getFirebaseApp(): FirebaseApp {
   }
 }
 
+
 export function getAuthInstance(): Auth {
-  const app = getFirebaseApp();
   if (!firebaseConfig.apiKey) {
-    // Return mock auth when Firebase is not configured
-    return {} as Auth;
+    // Return a stable singleton mock auth when Firebase is not configured
+    if (!cachedMockAuth) {
+      cachedMockAuth = {} as Auth;
+    }
+    return cachedMockAuth;
   }
+  const app = getFirebaseApp();
   return getAuth(app);
 }
 
+
 export function getDb(): Firestore {
+  if (!firebaseConfig.apiKey) {
+    // Return a stable singleton mock Firestore when Firebase is not configured
+    if (!cachedMockDb) {
+      cachedMockDb = {} as Firestore;
+    }
+    return cachedMockDb;
+  }
   const app = getFirebaseApp();
   return getFirestore(app);
 }
